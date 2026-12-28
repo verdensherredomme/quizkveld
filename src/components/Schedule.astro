@@ -1,0 +1,108 @@
+---
+import { weekWindow, type CivilDate } from "../lib/date.js";
+import { dayHeading, quizCount } from "../lib/format.js";
+import type { QuizAtVenue } from "../lib/model.js";
+import { splitByDates } from "../lib/occurrence.js";
+import type { PlaceSlugs } from "../lib/place.js";
+import { DEFAULT_PLACE } from "../lib/site.js";
+import { href } from "../lib/url.js";
+import Filters from "./Filters.astro";
+import QuizList from "./QuizList.astro";
+
+interface Props {
+  items: QuizAtVenue[];
+  slugs: PlaceSlugs;
+  today: CivilDate;
+  dates?: CivilDate[];
+  scope?: "country" | "county" | "place" | "venue";
+}
+
+const { items, slugs, today, dates = weekWindow(today), scope = "country" } = Astro.props;
+const { dated, undated, outsideWindow } = splitByDates(items, dates);
+const days = [...dated].filter(([, rows]) => rows.length > 0);
+const total = days.reduce((sum, [, rows]) => sum + rows.length, 0);
+const week = dates.length > 1;
+const showPlace = scope === "country" ||
+  (scope === "county" && items.some(({ venue }) => venue.kommune !== items[0]?.venue.kommune));
+const showVenue = scope !== "venue";
+const showFilters = showVenue && (scope === "country" || items.length > 1);
+const DayHeading = showFilters ? "h3" : "h2";
+const listProps = { showVenue, showCounty: scope === "country", places: showPlace ? slugs : undefined };
+---
+
+<div data-schedule>
+  {
+    showFilters && items.length > 0 && (
+      <Filters
+        items={items}
+        slugs={slugs}
+        defaultPlace={scope === "country" ? DEFAULT_PLACE : ""}
+        showPlace={showPlace}
+        showWeekday={week}
+      />
+    )
+  }
+
+  {
+    items.length === 0 ? (
+      <p class="empty">Ingen aktive quizer.</p>
+    ) : showFilters && (
+      <div class="results-bar">
+        <div>
+          <h2 data-filter-status aria-live="polite" aria-atomic="true">
+            <span data-total-count>{quizCount(total)}</span>{" "}
+            <span data-range>{scope === "country" ? "i hele landet" : "de neste sju dagene"}</span>
+            {showPlace && <span data-location hidden>i <a data-place-link></a></span>}
+          </h2>
+          <p class="muted" data-date-note hidden={!total}>Datoene er beregnet, ikke bekreftet.</p>
+        </div>
+        <button type="button" class="reset" data-filter-reset hidden>Nullstill filtre</button>
+      </div>
+    )
+  }
+
+  {
+    days.map(([date, rows]) => (
+      <section class="day" data-day={date}>
+        {week && (
+          <DayHeading class="day__heading">
+            <time datetime={date}>{dayHeading(date, today)}</time>
+            {showFilters && <span data-day-count>{quizCount(rows.length)}</span>}
+          </DayHeading>
+        )}
+        <QuizList items={rows} date={date} nested={week} {...listProps} />
+      </section>
+    ))
+  }
+
+  {
+    showFilters && items.length > 0 && (
+      <div class="empty" data-empty hidden={total > 0}>
+        <p>{week ? "Ingen treff de neste sju dagene." : "Ingen treff denne dagen."}</p>
+        {!week && <a href={href("denne-uka")} data-period="denne-uka">Se hele uka</a>}
+        <a href={scope === "country" ? Astro.url.pathname : href("denne-uka")} data-search-all hidden>
+          Søk i hele landet
+        </a>
+        {week && <a href={href("steder")} data-find-pub>Finn en pub</a>}
+      </div>
+    )
+  }
+
+  {
+    scope !== "country" && outsideWindow.length > 0 && (
+      <section class="supplement" data-other>
+        <h2>Andre faste quizer <span data-day-count>{quizCount(outsideWindow.length)}</span></h2>
+        <QuizList items={outsideWindow} {...listProps} />
+      </section>
+    )
+  }
+
+  {
+    undated.length > 0 && (
+      <section class="supplement" data-irregular>
+        <h2>Uten sikker dato <span data-day-count>{quizCount(undated.length)}</span></h2>
+        <QuizList items={undated} {...listProps} />
+      </section>
+    )
+  }
+</div>

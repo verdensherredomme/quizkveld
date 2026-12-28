@@ -247,11 +247,23 @@ describe("splitByDates", () => {
     const appearances = [...dated.values()].filter((list) => list.includes(thursdayQuiz!));
     expect(appearances).toHaveLength(1);
   });
+
+  it("keeps regular quizzes outside the window without repeating dated or irregular rows", () => {
+    const monthly = {
+      quiz: quiz({
+        weekday: "fredag",
+        recurrence: { kind: "monthly-nth", rrule: "FREQ=MONTHLY;BYDAY=FR;BYSETPOS=2", raw: "2. fredag" },
+      }),
+    };
+    const result = splitByDates([...items, monthly], weekWindow("2026-08-01"));
+    expect(result.outsideWindow).toEqual([monthly]);
+    expect(result.undated).toHaveLength(2);
+    expect([...result.dated.values()].flat()).toHaveLength(3);
+  });
 });
 
 describe("kildens egne forbehold", () => {
-  // Verified against the live dataset: seven rows carry a caveat the RRULE cannot express,
-  // six of which would otherwise render as fully certain.
+  // Keep historical phrasings even when volunteers rewrite the live row.
   const REAL_CAVEATS = [
     "Torsdag (sent i måneden)",
     "Fredag (siste hver måned, ikke desember)",
@@ -342,12 +354,13 @@ describe("kildens egne forbehold", () => {
 });
 
 describe("forbehold gjemt i sjangerfeltet", () => {
-  // Volunteers put the schedule wherever it fits. These three live rows describe *when* the
-  // quiz runs inside the genre column.
+  // The source sometimes puts schedule changes in the genre column.
   const REAL_CATEGORY_CAVEATS = [
     "Musikkquiz (én gang i måneden)",
     "Sjekk programmet",
+    "Allmenn MIDL.STENGT",
     "Popkultur-temaquiz. Blir holdt sporadisk 1-2 gonger i månaden.",
+    "Popkulturquiz med ulike tema. Blir vanligvis holdt to ganger i måneden, utenom mai til juli.",
   ];
 
   it.each(REAL_CATEGORY_CAVEATS)("flags %s", (category) => {

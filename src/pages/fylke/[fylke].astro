@@ -1,16 +1,13 @@
 ---
 import type { GetStaticPaths } from "astro";
 import Base from "../../layouts/Base.astro";
-import DaySection from "../../components/DaySection.astro";
-import Filters from "../../components/Filters.astro";
-import IrregularSection from "../../components/IrregularSection.astro";
+import Breadcrumbs from "../../components/Breadcrumbs.astro";
+import PlaceLinks from "../../components/PlaceLinks.astro";
+import Schedule from "../../components/Schedule.astro";
 import { loadSiteData } from "../../lib/data.js";
 import { osloDate } from "../../lib/date.js";
-import { isUndated, occursOn } from "../../lib/occurrence.js";
 import { placeSummary } from "../../lib/model.js";
 import { formerFylker, fylkeOf } from "../../lib/place.js";
-import { quizCount } from "../../lib/format.js";
-import { href } from "../../lib/url.js";
 
 export const getStaticPaths = (async () => {
   const { items, slugs, venues } = await loadSiteData();
@@ -27,7 +24,7 @@ export const getStaticPaths = (async () => {
 }) satisfies GetStaticPaths;
 
 const { fylke, items, former } = Astro.props;
-const { slugs, meta } = await loadSiteData();
+const { slugs } = await loadSiteData();
 
 // Reads as "tidligere Hordaland og Sogn og Fjordane" - the navigation is our derivation, so
 // the page names the source's own counties rather than quietly replacing them.
@@ -39,23 +36,15 @@ const joinNb = (names: string[]) =>
 const renamedLabel = joinNb(former.filter((f) => f.kommuner.length === 0).map((f) => f.fylke));
 const received = former.filter((f) => f.kommuner.length > 0);
 
-const today = osloDate();
-const tonight = items.filter((item) => occursOn(item.quiz, today));
-const irregular = items.filter((item) => isUndated(item.quiz));
 const places = placeSummary(items);
 ---
 
 <Base
   title={`Pubquiz i ${fylke} – quizkveld`}
   description={`Alle pubquizer i ${fylke}, sted for sted.`}
-  generatedAt={meta.generatedAt}
-  sourceUpdatedAt={meta.sourceUpdatedAt}
+  place={places.length === 1 ? places[0]?.sted : ""}
 >
-  <p class="breadcrumbs">
-    <a href={href()}>Forsiden</a> ›
-    <a href={href("steder")}>Steder</a> ›
-    <span>{fylke}</span>
-  </p>
+  <Breadcrumbs slugs={slugs} />
 
   <div class="intro">
     <h1>Pubquiz i {fylke}</h1>
@@ -67,35 +56,17 @@ const places = placeSummary(items);
         </p>
       ))
     }
-    <p>
-      {quizCount(items.length)} på {places.length} steder.
-      {
-        former.length > 0 &&
-          ` Kilden bruker fortsatt fylkesnavnene fra før sammenslåingen i 2020; inndelingen her er dagens.`
-      }
-    </p>
-    <ul class="place-grid">
-      {
-        places.map((place) => (
-          <li>
-            <a href={href("sted", slugs.bySted.get(place.sted) ?? "")}>{place.sted}</a>{" "}
-            <span class="place-grid__count">({place.count})</span>
-          </li>
-        ))
-      }
-    </ul>
+    {
+      places.length === 1 ? (
+        <PlaceLinks places={places} slugs={slugs} />
+      ) : places.length > 1 && (
+        <details>
+          <summary>Steder i {fylke} ({places.length})</summary>
+          <PlaceLinks places={places} slugs={slugs} />
+        </details>
+      )
+    }
   </div>
 
-  <Filters items={items} showPlace={true} />
-
-  <DaySection
-    date={today}
-    today={today}
-    items={tonight}
-    slugs={slugs}
-    grouping="sted"
-    emptyText={`Ingen faste quizer i ${fylke} i kveld.`}
-  />
-
-  <IrregularSection items={irregular} slugs={slugs} grouping="sted" scope={`i ${fylke}`} />
+  <Schedule items={items} slugs={slugs} today={osloDate()} scope="county" />
 </Base>

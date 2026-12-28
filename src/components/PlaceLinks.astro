@@ -1,0 +1,26 @@
+---
+import { quizCount } from "../lib/format.js";
+import type { PlaceSummary } from "../lib/model.js";
+import type { PlaceSlugs } from "../lib/place.js";
+import { href } from "../lib/url.js";
+
+interface Props {
+  places: PlaceSummary[];
+  slugs: PlaceSlugs;
+}
+
+const { places, slugs } = Astro.props;
+---
+
+<ul class="place-grid" role="list">
+  {
+    places.map(({ sted, count, sourceFylke }) => (
+      <li data-place={sted} data-former-county={sourceFylke}>
+        <a href={href("sted", slugs.bySted.get(sted) ?? "")}>
+          {sted}
+          <span>{quizCount(count)}</span>
+        </a>
+      </li>
+    ))
+  }
+</ul>

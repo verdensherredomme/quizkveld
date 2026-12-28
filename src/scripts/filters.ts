@@ -1,160 +1,116 @@
-/**
- * Filters the quiz cards that are already in the document.
- *
- * No framework and no data fetching: the server rendered every card, this script only
- * toggles `hidden` on them. That keeps the page fully usable without JavaScript, and means
- * filtering costs one pass over a few hundred DOM nodes.
- *
- * The chosen filters are mirrored into the query string so a filtered view can be
- * bookmarked or shared, and read back on load so those links work. An explicitly empty
- * value such as `?sted=` overrides a configured default and therefore means "Hele landet".
- */
+import { filterParams, searchKey, type Filters } from "../lib/filters.js";
+import { DEFAULT_PLACE, quizCount } from "../lib/site.js";
 
-type FilterName = "sted" | "ukedag" | "kategori";
+const schedule = document.querySelector<HTMLElement>("[data-schedule]");
+const form = schedule?.querySelector<HTMLFormElement>("[data-filters]");
 
-const FILTER_NAMES: FilterName[] = ["sted", "ukedag", "kategori"];
+if (schedule && form) {
+  const place = form.querySelector<HTMLSelectElement>("[name=sted]");
+  const weekday = form.querySelector<HTMLSelectElement>("[name=ukedag]");
+  const category = form.querySelector<HTMLSelectElement>("[name=kategori]")!;
+  const search = form.querySelector<HTMLInputElement>("[name=sok]")!;
+  const defaultPlace = place?.dataset.filterDefault ?? "";
+  const fixedPlace = form.dataset.place;
+  const reset = schedule.querySelector<HTMLButtonElement>("[data-filter-reset]")!;
+  const range = schedule.querySelector<HTMLElement>("[data-range]")!;
+  const locationLabel = schedule.querySelector<HTMLElement>("[data-location]");
+  const placeLink = schedule.querySelector<HTMLAnchorElement>("[data-place-link]");
+  const count = schedule.querySelector<HTMLElement>("[data-total-count]")!;
+  const dateNote = schedule.querySelector<HTMLElement>("[data-date-note]")!;
+  const empty = schedule.querySelector<HTMLElement>("[data-empty]")!;
+  const searchAll = empty.querySelector<HTMLAnchorElement>("[data-search-all]")!;
+  const findPub = empty.querySelector<HTMLAnchorElement>("[data-find-pub]");
+  const periodLinks = document.querySelectorAll<HTMLAnchorElement>("a[data-period], .site-title");
+  const groups = schedule.querySelectorAll<HTMLElement>("[data-group]");
+  const sections = schedule.querySelectorAll<HTMLElement>("[data-day], [data-irregular], [data-other]");
+  const cards = Array.from(schedule.querySelectorAll<HTMLElement>("[data-quiz]"), (card) => ({
+    card,
+    categories: card.dataset.categories?.split(" ") ?? [],
+    text: searchKey(Array.from(card.querySelectorAll("[data-search-text]"), (el) => el.textContent).join(" ")),
+  }));
 
-const form = document.querySelector<HTMLFormElement>("[data-filters]");
-
-if (form) {
-  const status = form.querySelector<HTMLElement>("[data-filter-status]");
-  const reset = form.querySelector<HTMLButtonElement>("[data-filter-reset]");
-  const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-quiz]"));
-
-  const selects = new Map<FilterName, HTMLSelectElement>();
-  for (const name of FILTER_NAMES) {
-    const select = form.querySelector<HTMLSelectElement>(`[data-filter="${name}"]`);
-    if (select) selects.set(name, select);
-  }
-
-  function defaultValue(name: FilterName): string {
-    return selects.get(name)?.dataset.filterDefault ?? "";
-  }
-
-  function currentFilters(): Record<FilterName, string> {
-    return {
-      sted: selects.get("sted")?.value ?? "",
-      ukedag: selects.get("ukedag")?.value ?? "",
-      kategori: selects.get("kategori")?.value ?? "",
+  function apply(updateUrl = true) {
+    const filters: Filters = {
+      sted: place?.value ?? "",
+      ukedag: weekday?.value ?? "",
+      kategori: category.value,
+      sok: search.value.trim(),
     };
-  }
-
-  function matches(card: HTMLElement, filters: Record<FilterName, string>): boolean {
-    if (filters.sted && card.dataset.sted !== filters.sted) return false;
-    if (filters.ukedag && card.dataset.weekday !== filters.ukedag) return false;
-
-    if (filters.kategori) {
-      // `categoryNorm` is a list, so this is a "contains" test. An equality test would
-      // hide the 23 quizzes that name more than one genre from every genre but their first.
-      const categories = (card.dataset.categories ?? "").split(" ");
-      if (!categories.includes(filters.kategori)) return false;
+    const query = searchKey(filters.sok);
+    for (const { card, categories, text } of cards) {
+      card.hidden =
+        (!!filters.sted && card.dataset.sted !== filters.sted) ||
+        (!!filters.ukedag && card.dataset.weekday !== filters.ukedag) ||
+        (!!filters.kategori && !categories.includes(filters.kategori)) ||
+        !text.includes(query);
     }
 
-    return true;
-  }
-
-  /** Hides day and place headings whose cards were all filtered away. */
-  function pruneEmptySections(filtering: boolean): void {
-    for (const list of document.querySelectorAll<HTMLElement>(".quiz-list")) {
-      const visible = list.querySelectorAll("[data-quiz]:not([hidden])").length;
-      const group = list.closest<HTMLElement>(".group, .fylke-block");
-      if (group) group.hidden = visible === 0;
+    for (const group of groups) {
+      group.hidden = !group.querySelector("[data-quiz]:not([hidden])");
+      const heading = group.querySelector<HTMLElement>("[data-place-heading]");
+      if (heading) heading.hidden = !!filters.sted;
     }
 
-    for (const block of document.querySelectorAll<HTMLElement>(".fylke-block")) {
-      const visible = block.querySelectorAll(".group:not([hidden])").length;
-      const own = block.querySelectorAll("[data-quiz]:not([hidden])").length;
-      block.hidden = visible === 0 && own === 0;
-    }
-
-    for (const section of document.querySelectorAll<HTMLElement>("[data-day], [data-irregular]")) {
-      const total = section.querySelectorAll("[data-quiz]").length;
+    // Only dated rows answer "what's on tonight?". The other lists have their own counts.
+    let dated = 0;
+    for (const section of sections) {
       const visible = section.querySelectorAll("[data-quiz]:not([hidden])").length;
-      const count = section.querySelector<HTMLElement>("[data-day-count]");
-      if (count) {
-        count.textContent = visible === 1 ? "1 quiz" : `${visible} quizer`;
-      }
-      const empty = section.querySelector<HTMLElement>(".empty");
-      if (empty) empty.hidden = visible > 0 && empty.dataset.always !== "true";
-      // A day heading over nothing is noise once the user has narrowed the view, but a day
-      // that is genuinely empty in the data keeps its "ingen quizer" message.
-      section.hidden = filtering && total > 0 && visible === 0;
+      section.hidden = visible === 0;
+      const subtotal = section.querySelector<HTMLElement>("[data-day-count]");
+      if (subtotal) subtotal.textContent = quizCount(visible);
+      if (section.hasAttribute("data-day")) dated += visible;
     }
-  }
-
-  function syncUrl(filters: Record<FilterName, string>): void {
-    const params = new URLSearchParams(window.location.search);
-    for (const name of FILTER_NAMES) {
-      const value = filters[name];
-      if (value === defaultValue(name)) {
-        params.delete(name);
-      } else {
-        // Keep an empty value when it differs from the default. For an Oslo-first page,
-        // `?sted=` is the stable, shareable representation of "Hele landet".
-        params.set(name, value);
-      }
-    }
-    const query = params.toString();
-    const url = query ? `${window.location.pathname}?${query}` : window.location.pathname;
-    window.history.replaceState(null, "", url);
-  }
-
-  function apply(updateUrl = true): void {
-    const filters = currentFilters();
-    let visible = 0;
-
-    for (const card of cards) {
-      const show = matches(card, filters);
-      card.hidden = !show;
-      if (show) visible += 1;
-    }
-
-    const active = FILTER_NAMES.filter((name) => filters[name] !== "");
-    const changed = FILTER_NAMES.some((name) => filters[name] !== defaultValue(name));
-
-    pruneEmptySections(active.length > 0);
-
-    if (status) {
-      if (active.length === 0) {
-        status.hidden = true;
-        status.textContent = "";
-      } else {
-        status.hidden = false;
-        status.textContent =
-          visible === 0
-            ? "Ingen quizer passer til filtrene. Prøv å fjerne ett av dem."
-            : visible === 1
-              ? "1 quiz passer til filtrene."
-              : `${visible} quizer passer til filtrene.`;
+    count.textContent = quizCount(dated);
+    dateNote.hidden = dated === 0;
+    empty.hidden = dated > 0;
+    if (place && locationLabel && placeLink) {
+      range.hidden = !!filters.sted;
+      locationLabel.hidden = !filters.sted;
+      placeLink.textContent = filters.sted;
+      if (filters.sted) {
+        placeLink.href = place.selectedOptions[0]!.dataset.url!;
+        placeLink.search = filterParams({ ...filters, sted: "" }, "").toString();
       }
     }
 
-    if (reset) reset.hidden = !changed;
-    if (updateUrl) syncUrl(filters);
+    // A weekday narrows the week view, never a different, explicitly chosen day.
+    const calendar = { ...filters, sted: fixedPlace ?? filters.sted };
+    const week = filterParams(calendar, DEFAULT_PLACE).toString();
+    const day = filterParams({ ...calendar, ukedag: "" }, DEFAULT_PLACE).toString();
+    for (const link of periodLinks) {
+      link.search = link.dataset.period === "denne-uka" ? week : day;
+    }
+    searchAll.hidden = !!defaultPlace && !filters.sted;
+    searchAll.search = filterParams({ ...filters, sted: "" }, DEFAULT_PLACE).toString();
+    if (findPub) findPub.search = filters.sok ? new URLSearchParams({ sok: filters.sok }).toString() : "";
+    reset.hidden = !filters.ukedag && !filters.kategori && !filters.sok;
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      url.search = filterParams(filters, defaultPlace, url.search).toString();
+      history.replaceState(history.state, "", url);
+    }
   }
 
-  // Restore state from the URL so shared links land on the same view.
   const params = new URLSearchParams(window.location.search);
-  for (const name of FILTER_NAMES) {
-    const select = selects.get(name);
-    if (!select) continue;
-
-    const value = params.has(name) ? params.get(name) : defaultValue(name);
-    if (value === null) continue;
-    const exists = Array.from(select.options).some((option) => option.value === value);
-    if (exists) select.value = value;
+  for (const select of form.querySelectorAll("select")) {
+    const requested = params.get(select.name);
+    const option = Array.from(select.options).find((option) => option.value === requested);
+    if (option) {
+      // Keep a shared weekday or genre even if this place has no matches.
+      option.hidden = false;
+      select.value = option.value;
+    }
   }
-
-  for (const select of selects.values()) {
-    select.addEventListener("change", () => apply());
-  }
-
-  reset?.addEventListener("click", () => {
-    for (const [name, select] of selects) select.value = defaultValue(name);
-    apply();
-  });
-
+  search.value = params.get(search.name) ?? "";
+  form.addEventListener("input", () => apply());
   form.addEventListener("submit", (event) => event.preventDefault());
-
+  reset.addEventListener("click", () => {
+    if (weekday) weekday.value = "";
+    category.value = "";
+    search.value = "";
+    apply();
+    (weekday ?? category).focus();
+  });
   apply(false);
+  form.hidden = false;
 }

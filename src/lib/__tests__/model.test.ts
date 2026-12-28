@@ -126,6 +126,15 @@ describe("grouping", () => {
 });
 
 describe("placeSummary", () => {
+  it("keeps a former county searchable only for the places that belonged to it", () => {
+    const moved = { ...venue("a", "A", "Jevnaker", "Oppland"), fylkeNow: "Akershus" };
+    const other = venue("b", "B", "Asker", "Akershus");
+    expect(placeSummary([pair(quiz("q1", "a"), moved), pair(quiz("q2", "b"), other)])).toEqual([
+      { sted: "Asker", fylke: "Akershus", count: 1 },
+      { sted: "Jevnaker", fylke: "Akershus", sourceFylke: "Oppland", count: 1 },
+    ]);
+  });
+
   it("counts quizzes per place and sorts them for a picker", () => {
     const items = [
       pair(quiz("q1", "a"), venue("a", "A", "Tromsø", "Troms")),

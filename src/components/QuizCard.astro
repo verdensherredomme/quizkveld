@@ -1,46 +1,27 @@
 ---
+import type { CivilDate } from "../lib/date.js";
+import { categoryList, recurrenceLabel, timeLabel } from "../lib/format.js";
 import type { QuizAtVenue } from "../lib/model.js";
-import type { Occurrence } from "../lib/occurrence.js";
-import { caveatOf } from "../lib/occurrence.js";
-import { categoryLabel, recurrenceLabel, timeLabel } from "../lib/format.js";
-import { href } from "../lib/url.js";
+import { caveatOf, isUndated, occurrenceOn } from "../lib/occurrence.js";
 import { fylkeOf } from "../lib/place.js";
+import { href } from "../lib/url.js";
 
 interface Props {
   item: QuizAtVenue;
-  /**
-   * How firmly the quiz is tied to the date it is listed under. `likely` means the weekday
-   * is right but the week is not knowable - see src/lib/occurrence.ts.
-   */
-  occurrence?: Occurrence;
-  stedSlug: string;
-  /** Set on venue pages, where repeating the venue name on every card is noise. */
-  showVenue?: boolean;
-  /** Set when the list is already grouped under a place heading. */
-  showPlace?: boolean;
+  date?: CivilDate;
+  showVenue: boolean;
 }
 
-const { item, occurrence = "certain", stedSlug, showVenue = true, showPlace = true } = Astro.props;
-const { quiz, venue } = item;
-
-const uncertain = occurrence === "likely";
-const undated = occurrence === "undated";
-
-// `likely` has two causes and they deserve different wording. Biweekly means we know the
-// weekday but not the week; a caveat means the source itself hedged, in which case its own
-// words say it better than any label we could write.
-const biweekly = quiz.recurrence.kind === "biweekly";
+const { item: { quiz, venue }, date, showVenue } = Astro.props;
+const undated = isUndated(quiz);
+const uncertain = date && occurrenceOn(quiz, date) === "likely";
 const caveat = undated ? null : caveatOf(quiz);
-// A caveat found in the genre field looks like a genre unless we say where it came from.
-const caveatIntro = caveat?.field === "category" ? "Kilden skriver i sjangerfeltet" : "Kilden skriver";
-const badgeLabel = biweekly ? "Annenhver uke – sjekk selv" : "Sjekk selv";
-const badgeTitle = biweekly
-  ? "Kilden sier annenhver uke, men ikke hvilken. Sjekk med stedet før du drar."
-  : `Kilden tar forbehold: «${caveat?.text ?? quiz.recurrence.raw}». Sjekk med stedet før du drar.`;
+const source = undated ? quiz.recurrence.raw : caveat?.text;
+const theme = quiz.category && quiz.category !== source ? quiz.category : categoryList(quiz.categoryNorm);
+const Row = showVenue ? "a" : "div";
 ---
 
 <li
-  class="quiz-card"
   data-quiz
   data-quiz-id={quiz.id}
   data-sted={venue.kommune}
@@ -48,57 +29,31 @@ const badgeTitle = biweekly
   data-weekday={quiz.weekday ?? ""}
   data-categories={quiz.categoryNorm.join(" ")}
 >
-  {
-    quiz.time ? (
-      <p class="quiz-card__time">{quiz.time}</p>
-    ) : (
-      <p class="quiz-card__time quiz-card__time--unknown">{timeLabel(quiz.time)}</p>
-    )
-  }
-
-  {
-    showVenue && (
-      <p class="quiz-card__venue">
-        <a href={href("pub", venue.id)}>{venue.name}</a>
-      </p>
-    )
-  }
-
-  {
-    showPlace && (
-      <p class="quiz-card__place">
-        <a href={href("sted", stedSlug)}>{venue.kommune}</a>
-      </p>
-    )
-  }
-
-  {
-    undated ? (
-      <blockquote class="quiz-card__raw">
-        {quiz.recurrence.raw}
-        <cite>slik kilden beskriver det</cite>
-      </blockquote>
-    ) : (
-      <p class="quiz-card__meta">{recurrenceLabel(quiz.recurrence, quiz.weekday)}</p>
-    )
-  }
-
-  {caveat && <p class="quiz-card__caveat">{caveatIntro}: «{caveat.text}»</p>}
-
-  <ul class="badges">
+  <Row class="quiz-card" href={showVenue ? href("pub", venue.id) : undefined}>
     {
-      quiz.categoryNorm.map((category) => (
-        <li class="badge badge--category">{categoryLabel(category)}</li>
-      ))
-    }
-    {
-      uncertain && (
-        <li class="badge badge--uncertain" title={badgeTitle}>
-          {badgeLabel}
-        </li>
+      quiz.time ? (
+        <time class="quiz-card__time" datetime={quiz.time}>{quiz.time}</time>
+      ) : (
+        <span class="quiz-card__unknown">{timeLabel(quiz.time)}</span>
       )
     }
-  </ul>
-
-  {quiz.note && <p class="quiz-card__meta">{quiz.note}</p>}
+    <div class="quiz-card__body" data-search-text>
+      {showVenue && <strong class="quiz-card__venue">{venue.name}</strong>}
+      <span class="quiz-card__category">{theme}</span>
+      {quiz.note && <span>{quiz.note}</span>}
+    </div>
+    <div class="quiz-card__schedule">
+      {uncertain && <strong class="caution">Sjekk selv</strong>}
+      {
+        source ? (
+          <span data-search-text={caveat?.field === "category" ? "" : undefined}>«{source}»</span>
+        ) : (
+          <span class:list={{ "quiz-card__weekly": date && showVenue && quiz.recurrence.kind === "weekly" }}>
+            {recurrenceLabel(quiz.recurrence, quiz.weekday)}
+          </span>
+        )
+      }
+    </div>
+    {showVenue && <span class="chevron" aria-hidden="true"></span>}
+  </Row>
 </li>

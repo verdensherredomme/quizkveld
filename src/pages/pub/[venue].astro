@@ -1,15 +1,13 @@
 ---
 import type { GetStaticPaths } from "astro";
 import Base from "../../layouts/Base.astro";
-import QuizList from "../../components/QuizList.astro";
+import Breadcrumbs from "../../components/Breadcrumbs.astro";
+import Schedule from "../../components/Schedule.astro";
 import StaleSection from "../../components/StaleSection.astro";
 import { loadSiteData } from "../../lib/data.js";
-import { osloDate, weekWindow } from "../../lib/date.js";
-import { occursOn } from "../../lib/occurrence.js";
-import { dayHeading, quizCount } from "../../lib/format.js";
-import { href } from "../../lib/url.js";
+import { osloDate } from "../../lib/date.js";
 import { fylkeOf } from "../../lib/place.js";
-import { SOURCE_NAME, reportUrl } from "../../lib/source.js";
+import { reportUrl } from "../../lib/source.js";
 
 export const getStaticPaths = (async () => {
   const { items, staleItems, venues } = await loadSiteData();
@@ -25,97 +23,42 @@ export const getStaticPaths = (async () => {
 }) satisfies GetStaticPaths;
 
 const { venue, items, staleItems } = Astro.props;
-const { slugs, meta } = await loadSiteData();
+const { slugs } = await loadSiteData();
 
-const stedSlug = slugs.bySted.get(venue.kommune) ?? "";
 const fylke = fylkeOf(venue);
+const website = venue.url?.startsWith("www.") ? `https://${venue.url}` : venue.url;
 // The correction email quotes the source's own county spelling, not ours: it has to help a
 // volunteer find the row in their table, and their table still says Hordaland.
 const reportHref = reportUrl(
   `Retting: ${venue.name}, ${venue.kommune}`,
   `Gjelder ${venue.name} i ${venue.kommune} (${venue.fylke}), som står oppført i pubquiz-oversikten deres.\n\nHva som er feil:\n`,
 );
-const today = osloDate();
-const upcoming = weekWindow(today)
-  .map((date) => ({ date, on: items.filter((item) => occursOn(item.quiz, date)) }))
-  .filter((day) => day.on.length > 0);
 ---
 
 <Base
   title={`Pubquiz på ${venue.name} i ${venue.kommune} – quizkveld`}
   description={`Quizkvelder på ${venue.name} i ${venue.kommune}: ukedag, klokkeslett og sjanger.`}
-  generatedAt={meta.generatedAt}
-  sourceUpdatedAt={meta.sourceUpdatedAt}
+  place={venue.kommune}
+  reportHref={reportHref}
 >
-  <p class="breadcrumbs">
-    <a href={href()}>Forsiden</a> ›
-    <a href={href("fylke", slugs.byFylke.get(fylke) ?? "")}>{fylke}</a> ›
-    <a href={href("sted", stedSlug)}>{venue.kommune}</a> ›
-    <span>{venue.name}</span>
-  </p>
+  <Breadcrumbs slugs={slugs} fylke={fylke} sted={venue.kommune} />
 
   <div class="intro">
     <h1>{venue.name}</h1>
-    <p>
-      {venue.kommune}, {fylke}. {quizCount(items.length)} oppført.
-      {venue.addressHint && ` Adresse oppgitt av kilden: ${venue.addressHint}.`}
-      {
-        venue.fylke !== fylke &&
-          ` Kilden fører stedet under ${venue.fylke}, som var fylket før sammenslåingen i 2020.`
-      }
-    </p>
+    {venue.addressHint && <p>{venue.addressHint}, {venue.kommune}</p>}
     {
-      venue.url && (
+      website && (
         <p>
-          <a href={venue.url} rel="noopener nofollow external">
-            Nettside
-          </a>{" "}
-          <span class="place-grid__count">
-            – lenke oppgitt av kilden. En del av dem er utdaterte, så den kan være død.
-          </span>
+          <a href={website} rel="nofollow external">Nettside</a>
+          {venue.urlBroken && <span class="caution"> (kan være utdatert)</span>}
         </p>
       )
     }
   </div>
 
-  <p class="report">
-    <a href={reportHref}>Meld feil om {venue.name} til {SOURCE_NAME}</a>
-    <span class="place-grid__count">
-      – vi eier ikke opplysningene og kan ikke rette dem selv. Kilden ber om rettelser på
-      denne adressen, og stedet er fylt inn på forhånd.
-    </span>
-  </p>
-
-  <h2>Quizer her</h2>
-  <QuizList
-    items={items}
-    slugs={slugs}
-    showVenue={false}
-    showPlace={false}
-    emptyText="Ingen aktive quizer oppført her nå."
-  />
-
-  <section class="irregular">
-    <h2>De neste sju dagene</h2>
-    {
-      upcoming.length === 0 ? (
-        <div class="empty">
-          <p>
-            Ingen av quizene her lar seg plassere på en dato de neste sju dagene. Det betyr
-            ikke at det ikke skjer noe – se beskrivelsen over.
-          </p>
-        </div>
-      ) : (
-        <ul class="place-grid">
-          {upcoming.map((day) => (
-            <li>
-              {dayHeading(day.date, today)}: {quizCount(day.on.length)}
-            </li>
-          ))}
-        </ul>
-      )
-    }
-  </section>
-
-  <StaleSection items={staleItems} slugs={slugs} showPlace={false} />
+  <Schedule items={items} slugs={slugs} today={osloDate()} scope="venue" />
+  <StaleSection items={staleItems} showVenue={false} open={!items.length} />
+  <Fragment slot="source-note">
+    {venue.fylke !== fylke && <p>Oppført under {venue.fylke} hos kilden.</p>}
+  </Fragment>
 </Base>

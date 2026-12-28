@@ -1,46 +1,45 @@
 ---
-import { SOURCE_URL, reportUrl } from "../lib/source.js";
+import { SOURCE_NAME, SOURCE_URL, reportUrl } from "../lib/source.js";
 import { dataCredits } from "../lib/attribution.js";
 import { loadSiteData } from "../lib/data.js";
-import { longDate, timestampLabel } from "../lib/format.js";
-import { href } from "../lib/url.js";
+import { longDate } from "../lib/format.js";
+import { DEFAULT_PLACE, PERIODS, type Period } from "../lib/site.js";
+import { asset, href } from "../lib/url.js";
 import "../styles/global.css";
 
 interface Props {
   title: string;
   description: string;
-  generatedAt: string;
-  sourceUpdatedAt: string | null;
-  /** Path segments of the current page, used to mark the active nav item. */
-  current?: string;
+  current?: Period | "steder" | "om";
+  place?: string;
+  reportHref?: string;
 }
 
-const { title, description, generatedAt, sourceUpdatedAt, current } = Astro.props;
-
-const reportHref = reportUrl("Retting i pubquiz-oversikten");
+const { title, description, current, place, reportHref = reportUrl("Retting i pubquiz-oversikten") } = Astro.props;
 
 // Read here rather than take a prop: a licence credit that a page can forget to pass is a
 // licence credit that will be forgotten. `loadSiteData` is cached, so this is free.
-const { venues } = await loadSiteData();
+const { items, venues, meta: { sourceUpdatedAt } } = await loadSiteData();
 const credits = dataCredits(venues);
 
-const nav = [
-  { key: "i-kveld", label: "I kveld", url: href() },
-  { key: "i-morgen", label: "I morgen", url: href("i-morgen") },
-  { key: "denne-uka", label: "Denne uka", url: href("denne-uka") },
-  { key: "steder", label: "Steder", url: href("steder") },
-  { key: "om", label: "Om", url: href("om") },
-];
+// Old pub links should lead to other local quizzes, not silently back to Oslo.
+const calendarPlace = place && !items.some(({ venue }) => venue.kommune === place) ? "" : place;
+const placeQuery = calendarPlace === undefined || calendarPlace === DEFAULT_PLACE
+  ? ""
+  : `?${new URLSearchParams({ sted: calendarPlace })}`;
 ---
 
 <!doctype html>
 <html lang="nb">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#18263d" />
+    <link rel="icon" type="image/svg+xml" href={asset("quizkveld.svg")} />
     <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site).href} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -51,18 +50,35 @@ const nav = [
     <a class="skip-link" href="#innhold">Hopp til innhold</a>
 
     <header class="site-header">
-      <div class="wrap site-header__inner">
-        <p class="site-title"><a href={href()}>quizkveld</a></p>
-        <nav class="site-nav" aria-label="Hovedmeny">
+      <nav class="wrap site-nav" aria-label="Hovedmeny">
+        <a class="site-title" href={href() + placeQuery}>
+          <img src={asset("quizkveld.svg")} width="36" height="36" alt="" />
+          quizkveld
+        </a>
+        <div class="site-nav__dates">
           {
-            nav.map((item) => (
-              <a href={item.url} aria-current={current === item.key ? "page" : undefined}>
-                {item.label}
+            Object.entries(PERIODS).map(([key, label]) => (
+              <a
+                data-period={key}
+                href={href(key === "i-kveld" ? "" : key) + placeQuery}
+                aria-current={current === key ? "page" : undefined}
+              >
+                {label}
               </a>
             ))
           }
-        </nav>
-      </div>
+        </div>
+        <div class="site-nav__more">
+          <a href={href("steder")} aria-current={current === "steder" ? "page" : undefined}>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15.5 15.5 5 5" stroke-linecap="round" />
+            </svg>
+            Steder og puber
+          </a>
+          <a href={href("om")} aria-current={current === "om" ? "page" : undefined}>Om</a>
+        </div>
+      </nav>
     </header>
 
     <main id="innhold">
@@ -73,47 +89,34 @@ const nav = [
 
     <footer class="site-footer">
       <div class="wrap">
-        <p>
-          Dataene kommer fra <a href={SOURCE_URL} rel="noopener external">Norges Quizforbund</a>,
-          som holder oversikten over pubquizer i Norge oppdatert på dugnad. quizkveld gjør
-          ikke annet enn å presentere den oversikten på en måte som er lettere å søke i.
-          All ære for selve innsamlingen ligger hos dem.
-        </p>
+        <div class="site-footer__info">
+          <div>
+            <p><strong>Sjekk med arrangøren før du drar.</strong></p>
+            <p>
+              Kilde: <a href={SOURCE_URL} rel="external">{SOURCE_NAME}</a>.
+              {sourceUpdatedAt ? ` Sist oppdatert ${longDate(sourceUpdatedAt)}.` : " Oppdateringsdato ukjent."}
+            </p>
+            <slot name="source-note" />
+          </div>
+          <div class="site-footer__links">
+            <a href={reportHref}>Meld feil i oversikten</a>
+            {current !== "om" && <a href={href("om")}>Om og kontakt</a>}
+          </div>
+        </div>
         {
           credits.length > 0 && (
             <p class="site-footer__credits">
-              {/* Kept on one line: a newline inside JSX becomes a space, which would put
-                  a gap in front of every comma and the final full stop. */}
-              {"Inneholder data under åpne lisenser fra "}
-              {credits.map((credit, index) => (
-                // prettier-ignore
-                <Fragment>{index > 0 ? ", " : ""}<a href={credit.url} rel="noopener external">{credit.label}</a>{" ("}<a href={credit.licenceUrl} rel="noopener external license">{credit.licence}</a>{")"}{index === credits.length - 1 ? "." : ""}</Fragment>
+              {credits.map((credit) => (
+                <Fragment>
+                  {credit.id === "kartverket" && "Inneholder data under Norsk lisens for offentlige data (NLOD) tilgjengeliggjort av "}
+                  <a href={credit.url} rel="external">{credit.label}</a>{" ("}
+                  <a href={credit.licenceUrl} rel="external license">{credit.licence}</a>{"). "}
+                </Fragment>
               ))}
-              {/* Both ODbL and NLOD require saying that the data has been changed. We
-                  pick one OSM object per venue and keep only its name and coordinate. */}
-              {" Koordinatene er bearbeidet av oss."}
+              Koordinatene er bearbeidet av oss.
             </p>
           )
         }
-        <p>
-          {
-            sourceUpdatedAt
-              ? `Kilden oppgir at oversikten sist ble oppdatert ${longDate(sourceUpdatedAt)}.`
-              : "Kilden oppgir ikke når oversikten sist ble oppdatert."
-          }
-          {` Vi hentet den ${timestampLabel(generatedAt)}.`}
-          {" "}Quizer avlyses og flyttes uten at oversikten rekker å bli rettet, så sjekk
-          med arrangøren før du drar.
-        </p>
-        <p>
-          Er noe feil i selve oversikten – tidspunkt, sted eller en quiz som ikke finnes
-          lenger – meld det til
-          <a href={reportHref}>Norges Quizforbund</a>. De eier lista, vi viser den bare
-          fram. Er det <em>nettstedet</em> som oppfører seg rart, ta det på
-          <a href="https://github.com/verdensherredomme/quizkveld/issues" rel="noopener external">
-            GitHub
-          </a>. Les mer på <a href={href("om")}>om-siden</a>.
-        </p>
       </div>
     </footer>
   </body>

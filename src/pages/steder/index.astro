@@ -1,48 +1,115 @@
 ---
 import Base from "../../layouts/Base.astro";
+import PlaceLinks from "../../components/PlaceLinks.astro";
+import SearchField from "../../components/SearchField.astro";
 import { loadSiteData } from "../../lib/data.js";
 import { groupBy, placeSummary } from "../../lib/model.js";
-import { quizCount, venueCount } from "../../lib/format.js";
+import { venueCount } from "../../lib/format.js";
 import { href } from "../../lib/url.js";
 
-const { items, slugs, meta } = await loadSiteData();
+const { items, slugs } = await loadSiteData();
 
 const places = placeSummary(items);
 const byFylke = groupBy(places, (place) => place.fylke);
-const venueTotal = new Set(items.map((item) => item.venue.id)).size;
+const venues = [...new Map(items.map(({ venue }) => [venue.id, venue])).values()]
+  .sort((a, b) => a.name.localeCompare(b.name, "nb"));
 ---
 
 <Base
-  title="Alle steder med pubquiz – quizkveld"
-  description="Alle stedene i Norge som har en pubquiz oppført, sortert på fylke."
-  generatedAt={meta.generatedAt}
-  sourceUpdatedAt={meta.sourceUpdatedAt}
+  title="Steder og puber med quiz – quizkveld"
+  description="Søk etter en pub, eller finn quiz i hele Norge etter sted og fylke."
   current="steder"
 >
   <div class="intro">
-    <h1>Alle steder</h1>
-    <p>
-      {places.length} steder, {venueCount(venueTotal)} og {quizCount(items.length)} til sammen.
-      Kilden bruker fylkesnavnene fra før sammenslåingen i 2020; her er de slått sammen til
-      dagens inndeling.
-    </p>
+    <h1>Steder og puber</h1>
+    <p>{venueCount(venues.length)} fordelt på {places.length} steder</p>
   </div>
+
+  <search aria-label="Steder og puber">
+    <form class="directory-search" action={href("steder")} method="get" data-directory-search hidden>
+      <SearchField label="Søk etter sted, fylke eller pub" placeholder="Bergen eller Apollon" />
+      <div class="results-bar">
+        <p role="status"></p>
+        <button type="button" class="reset" hidden>Tøm søket</button>
+      </div>
+    </form>
+  </search>
 
   {
     [...byFylke].map(([fylke, inFylke]) => (
-      <section class="fylke-block">
+      <section class="directory-group" data-county={fylke}>
         <h2>
           <a href={href("fylke", slugs.byFylke.get(fylke) ?? "")}>{fylke}</a>
         </h2>
-        <ul class="place-grid">
-          {inFylke.map((place) => (
-            <li>
-              <a href={href("sted", slugs.bySted.get(place.sted) ?? "")}>{place.sted}</a>{" "}
-              <span class="place-grid__count">({place.count})</span>
-            </li>
-          ))}
-        </ul>
+        <PlaceLinks places={inFylke} slugs={slugs} />
       </section>
     ))
   }
+  <section class="directory-group" data-venues>
+    <h2>Quizsteder</h2>
+    <ul class="place-grid" role="list">
+      {
+        venues.map((venue) => (
+          <li>
+            <a href={href("pub", venue.id)}>
+              {venue.name} <span>{venue.kommune}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
 </Base>
+
+<script>
+  import { searchKey } from "../../lib/filters.js";
+
+  const form = document.querySelector<HTMLFormElement>("[data-directory-search]")!;
+  const input = form.querySelector("input")!;
+  const clear = form.querySelector("button")!;
+  const status = form.querySelector<HTMLElement>("[role=status]")!;
+  const groups = Array.from(document.querySelectorAll<HTMLElement>(".directory-group"), (group) => ({
+    group,
+    entries: Array.from(group.querySelectorAll("li"), (row) => ({
+      row,
+      key: searchKey([row.dataset.place ?? row.textContent, group.dataset.county, row.dataset.formerCounty].join(" ")),
+    })),
+  }));
+
+  function filterDirectory() {
+    const query = searchKey(input.value);
+    let count = 0;
+    for (const { group, entries } of groups) {
+      if (!query && group.hasAttribute("data-venues")) {
+        group.hidden = true;
+        continue;
+      }
+      const before = count;
+      for (const { row, key } of entries) {
+        row.hidden = !key.includes(query);
+        if (!row.hidden) count++;
+      }
+      group.hidden = count === before;
+    }
+    clear.hidden = !query;
+    status.textContent = !query ? "" : count ? `${count} treff` : "Ingen treff. Prøv et kortere navn.";
+  }
+
+  const url = new URL(location.href);
+  input.value = url.searchParams.get("sok") ?? "";
+  function updateSearch() {
+    filterDirectory();
+    if (input.value.trim()) url.searchParams.set("sok", input.value.trim());
+    else url.searchParams.delete("sok");
+    history.replaceState(history.state, "", url);
+  }
+  form.addEventListener("submit", (event) => event.preventDefault());
+  input.addEventListener("input", updateSearch);
+  clear.addEventListener("click", () => {
+    input.value = "";
+    updateSearch();
+    input.focus();
+  });
+  filterDirectory();
+  form.hidden = false;
+</script>

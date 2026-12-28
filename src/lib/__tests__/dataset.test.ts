@@ -137,15 +137,13 @@ describe("caveats in the published dataset", () => {
     expect(flagged.length).toBeLessThan(dated.length / 10);
   });
 
-  it("catches the phrasings we know are in there", () => {
-    const flagged = dated
-      .filter((quiz) => hasCaveat(quiz.recurrence.raw))
-      .map((quiz) => quiz.recurrence.raw);
-    expect(flagged).toContain("Torsdag (sent i måneden)");
-    expect(flagged).toContain("Fredag (unntatt sommer)");
-    expect(flagged).toContain("Torsdag (vanligvis)");
-    // Stored as plain weekly, so without this it would be certain every Sunday.
-    expect(flagged).toContain("Sporadiske søndager");
+  it("preserves the source wording for every caveated recurrence", () => {
+    // Specific phrasings are fixtures in occurrence.test.ts; the live list changes daily.
+    const flagged = dated.filter((quiz) => hasCaveat(quiz.recurrence.raw));
+    expect(flagged.length).toBeGreaterThan(0);
+    for (const quiz of flagged) {
+      expect(caveatOf(quiz)).toEqual({ field: "raw", text: quiz.recurrence.raw });
+    }
   });
 
   it("catches the schedule a volunteer typed into the genre column", () => {

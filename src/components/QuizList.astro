@@ -1,121 +1,42 @@
 ---
-import type { QuizAtVenue } from "../lib/model.js";
-import type { PlaceSlugs } from "../lib/place.js";
-import { fylkeOf } from "../lib/place.js";
 import type { CivilDate } from "../lib/date.js";
-import { groupBy } from "../lib/model.js";
-import { isUndated, occurrenceOn, type Occurrence } from "../lib/occurrence.js";
+import { groupBySted, type QuizAtVenue } from "../lib/model.js";
+import { fylkeOf, type PlaceSlugs } from "../lib/place.js";
 import { href } from "../lib/url.js";
 import QuizCard from "./QuizCard.astro";
 
 interface Props {
   items: QuizAtVenue[];
-  slugs: PlaceSlugs;
-  /** When given, each card is annotated with how firmly it is tied to that date. */
+  /** Only lists covering multiple towns need place headings. */
+  places?: PlaceSlugs;
   date?: CivilDate;
-  /** `"fylke"` groups by county and then place; `"sted"` by place only. */
-  grouping?: "fylke" | "sted" | "none";
+  nested?: boolean;
   showVenue?: boolean;
-  /**
-   * Whether each card repeats the place name. Off by default when the list is already
-   * grouped under a place heading, since repeating it on every card is just noise.
-   */
-  showPlace?: boolean;
-  /** Rendered when there is nothing to show. */
-  emptyText?: string;
+  showCounty?: boolean;
 }
 
-const {
-  items,
-  slugs,
-  date,
-  grouping = "none",
-  showVenue = true,
-  showPlace,
-  emptyText = "Ingen quizer her.",
-} = Astro.props;
-
-const showPlaceOnCards = showPlace ?? grouping === "none";
-
-function stedSlug(sted: string): string {
-  return slugs.bySted.get(sted) ?? "";
-}
-
-/**
- * Undated quizzes render their source text verbatim wherever they appear, not just in the
- * irregular section - a venue page listing "Hver fjerde søndag" as if it were a normal
- * schedule would be worse than useless.
- */
-function occurrenceFor(item: QuizAtVenue): Occurrence {
-  if (isUndated(item.quiz)) return "undated";
-  return date ? occurrenceOn(item.quiz, date) : "certain";
-}
-
-const byFylke = grouping === "fylke" ? groupBy(items, (i) => fylkeOf(i.venue)) : null;
-const bySted = grouping === "sted" ? groupBy(items, (i) => i.venue.kommune) : null;
+const { items, places, date, nested, showVenue = true, showCounty } = Astro.props;
+const groups = places ? groupBySted(items) : new Map([["", items]]);
+const Heading = nested ? "h4" : "h3";
 ---
 
 {
-  items.length === 0 ? (
-    <div class="empty">
-      <p>{emptyText}</p>
-    </div>
-  ) : byFylke ? (
-    [...byFylke].map(([fylke, inFylke]) => (
-      <section class="fylke-block">
-        <h3 class="group__heading">
-          <a href={href("fylke", slugs.byFylke.get(fylke) ?? "")}>{fylke}</a>
-        </h3>
-        {[...groupBy(inFylke, (i) => i.venue.kommune)].map(([sted, inSted]) => (
-            <div class="group">
-              <h4 class="group__heading">
-                <a href={href("sted", stedSlug(sted))}>{sted}</a>
-              </h4>
-              <ul class="quiz-list">
-                {inSted.map((item) => (
-                  <QuizCard
-                    item={item}
-                    stedSlug={stedSlug(item.venue.kommune)}
-                    showVenue={showVenue}
-                    showPlace={showPlaceOnCards}
-                    occurrence={occurrenceFor(item)}
-                  />
-                ))}
-              </ul>
-            </div>
-        ))}
-      </section>
-    ))
-  ) : bySted ? (
-    [...bySted].map(([sted, inSted]) => (
-      <div class="group">
-        <h3 class="group__heading">
-          <a href={href("sted", stedSlug(sted))}>{sted}</a>
-        </h3>
-        <ul class="quiz-list">
-          {inSted.map((item) => (
-            <QuizCard
-              item={item}
-              stedSlug={stedSlug(item.venue.kommune)}
-              showVenue={showVenue}
-                    showPlace={showPlaceOnCards}
-              occurrence={occurrenceFor(item)}
-            />
-          ))}
+  [...groups].map(([sted, rows]) => {
+    const fylke = showCounty && rows[0] && fylkeOf(rows[0].venue);
+    return (
+      <div class="group" data-group>
+        {places && (
+          <Heading class="group__heading" data-place-heading>
+            <a href={href("sted", places.bySted.get(sted) ?? "")}>{sted}</a>
+            {fylke && fylke !== sted && (
+              <a href={href("fylke", places.byFylke.get(fylke) ?? "")}>{fylke}</a>
+            )}
+          </Heading>
+        )}
+        <ul class="quiz-list" role="list">
+          {rows.map((item) => <QuizCard item={item} date={date} showVenue={showVenue} />)}
         </ul>
       </div>
-    ))
-  ) : (
-    <ul class="quiz-list">
-      {items.map((item) => (
-        <QuizCard
-          item={item}
-          stedSlug={stedSlug(item.venue.kommune)}
-          showVenue={showVenue}
-                    showPlace={showPlaceOnCards}
-          occurrence={occurrenceFor(item)}
-        />
-      ))}
-    </ul>
-  )
+    );
+  })
 }

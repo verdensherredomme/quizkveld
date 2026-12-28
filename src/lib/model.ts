@@ -98,9 +98,7 @@ export function hasCategory(quiz: Quiz, category: CategoryNorm): boolean {
 /**
  * Counts per genre.
  *
- * These buckets overlap, so the counts sum to more than the number of quizzes (376 vs 352
- * at the time of writing). That is correct, not a bug, and the UI says so next to the
- * filter rather than leaving people to notice the discrepancy themselves.
+ * These buckets overlap. Never sum them to get a total for the schedule.
  */
 export function countByCategory(items: QuizAtVenue[]): Map<CategoryNorm, number> {
   const counts = new Map<CategoryNorm, number>();
@@ -144,17 +142,24 @@ export function groupBySted(items: QuizAtVenue[]): Map<string, QuizAtVenue[]> {
   return groupBy(items, (item) => item.venue.kommune);
 }
 
+export interface PlaceSummary {
+  sted: string;
+  fylke: string;
+  sourceFylke?: string;
+  count: number;
+}
+
 /** Every distinct place, with how many quizzes it has, ordered for a picker. */
-export function placeSummary(
-  items: QuizAtVenue[],
-): Array<{ sted: string; fylke: string; count: number }> {
-  const summary = new Map<string, { sted: string; fylke: string; count: number }>();
+export function placeSummary(items: QuizAtVenue[]): PlaceSummary[] {
+  const summary = new Map<string, PlaceSummary>();
   for (const { venue } of items) {
     const existing = summary.get(venue.kommune);
     if (existing) {
       existing.count += 1;
     } else {
-      summary.set(venue.kommune, { sted: venue.kommune, fylke: fylkeOf(venue), count: 1 });
+      const place: PlaceSummary = { sted: venue.kommune, fylke: fylkeOf(venue), count: 1 };
+      if (place.fylke !== venue.fylke) place.sourceFylke = venue.fylke;
+      summary.set(venue.kommune, place);
     }
   }
   return [...summary.values()].sort((a, b) => a.sted.localeCompare(b.sted, "nb"));

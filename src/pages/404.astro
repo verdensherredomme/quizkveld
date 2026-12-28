@@ -1,26 +1,14 @@
 ---
 import Base from "../layouts/Base.astro";
-import { loadSiteData } from "../lib/data.js";
 import { href } from "../lib/url.js";
-
-const { meta } = await loadSiteData();
 ---
 
-<Base
-  title="Fant ikke siden – quizkveld"
-  description="Siden finnes ikke."
-  generatedAt={meta.generatedAt}
-  sourceUpdatedAt={meta.sourceUpdatedAt}
->
+<Base title="Fant ikke siden – quizkveld" description="Siden finnes ikke.">
   <div class="prose">
-    <h1>Her var det tomt</h1>
+    <h1>Fant ikke siden</h1>
     <p>
-      Siden du prøvde å åpne finnes ikke. Kanskje har et sted byttet navn hos kilden, eller
-      kanskje er lenken bare skrevet feil.
-    </p>
-    <p>
-      <a href={href()}>Se hva som skjer i kveld</a> eller
-      <a href={href("steder")}>bla gjennom alle steder</a>.
+      <a href={href()}>Se kveldens quizer</a> eller
+      <a href={href("steder")}>søk etter steder og puber</a>.
     </p>
   </div>
 </Base>

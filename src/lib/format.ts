@@ -1,6 +1,8 @@
 import type { CategoryNorm, Recurrence, Weekday } from "../../pipeline/schema.js";
 import { addDays, weekdayOf, type CivilDate } from "./date.js";
 
+export { quizCount } from "./site.js";
+
 /** Norwegian display strings. Everything the visitor reads is built here. */
 
 const WEEKDAY_LABELS: Record<Weekday, string> = {
@@ -61,18 +63,20 @@ export function timeLabel(time: string | null): string {
   return time ?? "Tidspunkt ikke oppgitt";
 }
 
-/** "27. juli 2026" */
-export function longDate(date: CivilDate): string {
-  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
-  return `${day}. ${MONTHS[month - 1]} ${year}`;
+export function dayMonth(date: CivilDate): string {
+  const [, month, day] = date.split("-").map(Number) as [number, number, number];
+  return `${day}. ${MONTHS[month - 1]}`;
 }
 
-/** "Torsdag 30. juli", or "I kveld" / "I morgen" when the date is close enough to matter. */
+/** "27. juli 2026" */
+export function longDate(date: CivilDate): string {
+  return `${dayMonth(date)} ${date.slice(0, 4)}`;
+}
+
 export function dayHeading(date: CivilDate, today: CivilDate): string {
-  if (date === today) return "I kveld";
-  if (date === addDays(today, 1)) return "I morgen";
-  const [, month, day] = date.split("-").map(Number) as [number, number, number];
-  return `${weekdayLabel(weekdayOf(date))} ${day}. ${MONTHS[month - 1]}`;
+  if (date === today) return `I kveld, ${dayMonth(date)}`;
+  if (date === addDays(today, 1)) return `I morgen, ${dayMonth(date)}`;
+  return `${weekdayLabel(weekdayOf(date))} ${dayMonth(date)}`;
 }
 
 /** ISO timestamp -> "27. juli 2026 kl. 04:12" in Norwegian time. */
@@ -107,6 +111,7 @@ export function recurrenceLabel(recurrence: Recurrence, weekday: Weekday | null)
     case "weekly":
       return day ? `Hver ${day}` : "Ukentlig";
     case "biweekly":
+      if (recurrence.weekParity) return recurrence.raw;
       return day ? `Annenhver ${day}` : "Annenhver uke";
     case "monthly-nth":
       return recurrence.raw;
@@ -117,11 +122,6 @@ export function recurrenceLabel(recurrence: Recurrence, weekday: Weekday | null)
   }
 }
 
-/** Norwegian plural for the most common count on the site. */
-export function quizCount(count: number): string {
-  return count === 1 ? "1 quiz" : `${count} quizer`;
-}
-
 export function venueCount(count: number): string {
-  return count === 1 ? "1 sted" : `${count} steder`;
+  return count === 1 ? "1 quizsted" : `${count} quizsteder`;
 }

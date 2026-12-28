@@ -1,0 +1,20 @@
+---
+import type { PlaceSlugs } from "../lib/place.js";
+import { href } from "../lib/url.js";
+
+interface Props {
+  slugs: PlaceSlugs;
+  fylke?: string;
+  sted?: string;
+}
+
+const { slugs, fylke, sted } = Astro.props;
+---
+
+<nav class="breadcrumbs" aria-label="Brødsmuler">
+  <ol role="list">
+    <li><a href={href("steder")}>Steder og puber</a></li>
+    {fylke && fylke !== sted && <li><a href={href("fylke", slugs.byFylke.get(fylke) ?? "")}>{fylke}</a></li>}
+    {sted && <li><a href={href("sted", slugs.bySted.get(sted) ?? "")}>{sted}</a></li>}
+  </ol>
+</nav>

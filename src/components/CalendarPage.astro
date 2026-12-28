@@ -1,0 +1,41 @@
+---
+import Base from "../layouts/Base.astro";
+import { loadSiteData } from "../lib/data.js";
+import { addDays, osloDate, weekdayOf, weekWindow } from "../lib/date.js";
+import { dayMonth, weekdayLabel } from "../lib/format.js";
+import { PERIODS, type Period } from "../lib/site.js";
+import QuizArt from "./QuizArt.astro";
+import Schedule from "./Schedule.astro";
+
+interface Props {
+  period: Period;
+}
+
+const { period } = Astro.props;
+const { items, slugs } = await loadSiteData();
+const today = osloDate();
+const first = period === "i-morgen" ? addDays(today, 1) : today;
+const dates = period === "denne-uka" ? weekWindow(first) : [first];
+const last = dates.at(-1)!;
+const title = `Pubquiz ${PERIODS[period].toLowerCase()}`;
+---
+
+<Base
+  title={`${title} – quizkveld`}
+  description={`${title} i Norge. Velg sted og sjanger, eller søk etter en pub eller et tema.`}
+  current={period}
+>
+  <div class="intro calendar-intro">
+    <div>
+      <h1>{title}</h1>
+      <p>
+        {dates.length === 1 && `${weekdayLabel(weekdayOf(first))} `}
+        <time datetime={first}>{dayMonth(first)}</time>
+        {dates.length > 1 && <Fragment>{" – "}<time datetime={last}>{dayMonth(last)}</time></Fragment>}
+      </p>
+    </div>
+    <QuizArt />
+  </div>
+
+  <Schedule items={items} slugs={slugs} today={today} dates={dates} />
+</Base>

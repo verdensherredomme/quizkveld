@@ -36,9 +36,9 @@ describe("categoryList", () => {
 });
 
 describe("dayHeading", () => {
-  it("uses tonight and tomorrow where they apply", () => {
-    expect(dayHeading("2026-07-30", "2026-07-30")).toBe("I kveld");
-    expect(dayHeading("2026-07-31", "2026-07-30")).toBe("I morgen");
+  it("keeps the date next to tonight and tomorrow, even across a year boundary", () => {
+    expect(dayHeading("2026-12-31", "2026-12-31")).toBe("I kveld, 31. desember");
+    expect(dayHeading("2027-01-01", "2026-12-31")).toBe("I morgen, 1. januar");
   });
 
   it("names the day otherwise", () => {
@@ -87,6 +87,11 @@ describe("recurrenceLabel", () => {
   it("quotes the source verbatim when we could not read the rule", () => {
     const raw = "Omtrent én gang per måned (sjekk facebookgruppa «Spillquiz i Tromsø»)";
     expect(recurrenceLabel({ kind: "irregular", raw }, null)).toBe(raw);
+  });
+
+  it("keeps the named week on a biweekly quiz outside the calendar window", () => {
+    const raw = "Torsdag (annenhver – oddetallsuker)";
+    expect(recurrenceLabel({ kind: "biweekly", weekParity: "odd", raw }, "torsdag")).toBe(raw);
   });
 
   it("quotes the source for monthly rules, which carry detail a label would lose", () => {

@@ -34,8 +34,7 @@ export type Occurrence = "certain" | "likely" | "no" | "undated";
  *
  * An RRULE can say "the last Friday of every month" but not "except December", so a rule
  * built from `Fredag (siste hver måned, ikke desember)` is wrong once a year, and one built
- * from `Torsdag (sent i måneden)` is a guess about what "late" means. Seven of the 352 rows
- * carry something like this, six of which would otherwise render as `certain`:
+ * from `Torsdag (sent i måneden)` is a guess about what "late" means. Examples from the source:
  *
  *   Torsdag (sent i måneden)                        - "late" is not "last"
  *   Fredag (siste hver måned, ikke desember)        - fires in December
@@ -61,8 +60,8 @@ export function hasCaveat(raw: string): boolean {
  * The same problem, in the column nobody would think to read.
  *
  * The source is a spreadsheet filled in by volunteers, and volunteers put information where
- * it fits rather than where the schema wants it. Three rows describe *when* the quiz runs
- * inside the genre field, and one of them contradicts its own recurrence outright:
+ * it fits rather than where the schema wants it. Sometimes the genre field contradicts
+ * the recurrence outright:
  *
  *   raw "Lørdag" (weekly) + category "Musikkquiz (én gang i måneden)"
  *
@@ -74,7 +73,7 @@ export function hasCaveat(raw: string): boolean {
  * This deliberately does NOT reuse `CAVEAT`. The genre field is free text with an entirely
  * different vocabulary, and `\bikke\b` alone would immediately misfire on
  * `Allmenn (ikke seriespill)`, which says nothing about the schedule. This pattern looks
- * only for words that contradict how *often* the quiz runs.
+ * only for words that contradict how often the quiz runs or say the venue is closed.
  *
  * Two near misses that must keep matching nothing, both verified against the live data:
  *
@@ -86,7 +85,7 @@ export function hasCaveat(raw: string): boolean {
  * not happen when it always does.
  */
 const CATEGORY_CAVEAT =
-  /\b(gang|ganger|gonger)\s+(i|per)\s+(måneden|månaden|måned|månad)\b|\bmånedlig\b|\bmånadleg\b|sporadisk|\b(noen|nokre)\s+unntak\b|\bsjekk\s+programmet\b/i;
+  /\b(gang|ganger|gonger)\s+(i|per)\s+(måneden|månaden|måned|månad)\b|\bmånedlig\b|\bmånadleg\b|sporadisk|\b(noen|nokre)\s+unntak\b|\bsjekk\s+programmet\b|\bmidl(?:ertidig|\.)\s*stengt\b/i;
 
 export function hasCategoryCaveat(category: string): boolean {
   return CATEGORY_CAVEAT.test(category);
@@ -188,29 +187,31 @@ export function occursOn(quiz: Quiz, date: CivilDate): boolean {
 }
 
 /**
- * Splits a set of quizzes into the ones that can be placed on the given dates and the ones
- * that cannot be dated at all. Returning both halves from one call is deliberate: it makes
- * it hard to render a dated list and forget the undated remainder, which is how those 20
- * quizzes would quietly disappear from the site.
+ * Local pages also need the regular quizzes that skip this window. Keep them separate
+ * from both the upcoming dates and the quizzes we cannot date at all.
  */
 export function splitByDates<T extends { quiz: Quiz }>(
   items: T[],
   dates: CivilDate[],
-): { dated: Map<CivilDate, T[]>; undated: T[] } {
+): { dated: Map<CivilDate, T[]>; undated: T[]; outsideWindow: T[] } {
   const dated = new Map<CivilDate, T[]>(dates.map((date) => [date, []]));
   const undated: T[] = [];
+  const outsideWindow: T[] = [];
 
   for (const item of items) {
     if (isUndated(item.quiz)) {
       undated.push(item);
       continue;
     }
+    let scheduled = false;
     for (const date of dates) {
       if (occursOn(item.quiz, date)) {
         dated.get(date)?.push(item);
+        scheduled = true;
       }
     }
+    if (!scheduled) outsideWindow.push(item);
   }
 
-  return { dated, undated };
+  return { dated, undated, outsideWindow };
 }
