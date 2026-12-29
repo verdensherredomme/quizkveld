@@ -1112,6 +1112,13 @@
     "geoConfidence": "high",
     "resolvedAt": "2026-07-28T04:32:56.889Z"
   },
+  "oslo-il-teatro-bar-restaurant": {
+    "lat": 59.91357,
+    "lon": 10.73584,
+    "geoSource": "osm",
+    "geoConfidence": "medium",
+    "resolvedAt": "2026-12-29T12:04:59.682Z"
+  },
   "oslo-ingensteds": {
     "lat": 59.919933,
     "lon": 10.752742,
@@ -1293,6 +1300,13 @@
     "geoSource": "osm",
     "geoConfidence": "high",
     "resolvedAt": "2026-07-28T04:33:04.528Z"
+  },
+  "oslo-proud-mary": {
+    "lat": 59.912378,
+    "lon": 10.738922,
+    "geoSource": "osm",
+    "geoConfidence": "high",
+    "resolvedAt": "2026-12-29T12:05:01.758Z"
   },
   "oslo-rabalder-bar-loekka": {
     "lat": 59.9203354,
